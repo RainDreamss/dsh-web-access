@@ -106,6 +106,9 @@ function usage() {
     '  --no-probe        skip the HTTP liveness probe',
     '  --verbose         log decisions to stderr',
     '  --help            show this text',
+    '',
+    'DSH Go appends `--host/--port/--no-open` to the launch command; they are',
+    'accepted and ignored here (the state file is the source of truth).',
   ].join('\n')
 }
 
@@ -116,6 +119,7 @@ function parseArgs(argv) {
     check: false,
     verbose: false,
     help: false,
+    ignored: [],
     state: process.env.DSH_WEB_STATE ?? '',
     interval: Number(process.env.DSH_WEB_ATTACH_INTERVAL ?? 5),
     timeout: Number(process.env.DSH_WEB_ATTACH_TIMEOUT ?? 60),
@@ -128,6 +132,15 @@ function parseArgs(argv) {
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    // DSH Go appends its own `dsh web` flags to the launch command, e.g.
+    // `--host 127.0.0.1 --port 0 --no-open`. They target dsh itself, not this
+    // launcher (which reads host/port/token from the state file), so accept and
+    // ignore them. tools/dsh-web-attach.sh never looked at "$@", which is why
+    // the shell path never tripped over this.
+    if (/^--(host|port)=/.test(arg)) {
+      opts.ignored.push(arg)
+      continue
+    }
     switch (arg) {
       case '--once': opts.once = true; break
       case '--json': opts.json = true; break
@@ -139,6 +152,15 @@ function parseArgs(argv) {
       case '--unit': opts.unit = next(i, arg); i += 1; break
       case '--interval': opts.interval = Number(next(i, arg)); i += 1; break
       case '--timeout': opts.timeout = Number(next(i, arg)); i += 1; break
+      case '--host':
+      case '--port': {
+        const value = next(i, arg)
+        opts.ignored.push(`${arg} ${value}`)
+        i += 1
+        break
+      }
+      case '--open':
+      case '--no-open': opts.ignored.push(arg); break
       default: throw new Error(`unknown option: ${arg}`)
     }
   }
@@ -404,6 +426,7 @@ async function main() {
 
   const file = opts.state === '' ? defaultStatePath() : opts.state
   if (opts.verbose) log(`state file: ${file}${opts.probe ? '' : ' (probe off)'}`)
+  if (opts.verbose && opts.ignored.length > 0) log(`ignored dsh web flags: ${opts.ignored.join(' ')}`)
 
   if (opts.check) return runCheck(opts, file)
 

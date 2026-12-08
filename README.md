@@ -185,6 +185,10 @@ Windows 侧没有独立的 `node`，但 DSH 自己带了一个：`resources\runt
 `ELECTRON_RUN_AS_NODE=1` 启动 `DeepSeek Harness.exe` 的（实测 Node 24）。机器上另装了真 `node` 的话，
 把命令换成 `node "<...>\dsh-web-url.mjs"` 更省事。
 
+> **DSH Go 会往启动命令后面追加 `--host 127.0.0.1 --port 0 --no-open`**（这几个参数本来是传给 `dsh web` 的）。
+> `tools/dsh-web-url.mjs` 会识别并忽略它们；`tools/dsh-web-attach.sh` 从不读 `$@`，所以天然不受影响。
+> 自己写启动命令时必须容忍这几个参数，否则 App 会报「远端 DSH 启动后立即退出」。
+
 WSL 场景有两个前提：22 端口落在 WSL，且 `127.0.0.1:3080` 从 WSL 里能到 Windows 侧的监听
 （镜像网络的 WSL 满足；NAT 模式请先在 WSL 里验证
 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/` 是 303/401 而不是连接失败）。

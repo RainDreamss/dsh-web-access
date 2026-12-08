@@ -6,7 +6,7 @@
 2. **状态文件** `$DSH_HOME/dsh-web-access/token.env`（0600）：供 `tools/dsh-web-url.mjs` 读取，
    让 DSH Go 的「托管启动」在 `dsh web` 重启后仍能拿到**当前实例**的令牌。
 
-令牌是进程级凭据，`dsh web` 每次启动都会换一个。本插件只发布“当前进程”的那一个；状态文件里带 PID，
+整体方案、组件分工与生命周期见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。`n`n令牌是进程级凭据，`dsh web` 每次启动都会换一个。本插件只发布“当前进程”的那一个；状态文件里带 PID，
 读取方必须先核对 PID，避免误用上一个实例的陈旧令牌。
 
 ## 它能解决什么
@@ -49,6 +49,7 @@ tools/test-launcher.sh   启动器行为测试
 tools/dsh-web-attach.sh  旧实现（Linux + systemd 专用，仅作兼容保留）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
+docs/ARCHITECTURE.md     方案与架构（与 dsh-remote / DSH Go 的配合）
 ```
 
 ## 安装

@@ -4,3 +4,5 @@ CLAUDE.md
 node_modules/
 *.tgz
 *.log
+
+dist/

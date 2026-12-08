@@ -46,6 +46,9 @@ client.js                Client 半：设置卡片（内联二维码库）
 vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
 tools/dsh-web-attach.sh  DSH Go 托管启动脚本（Linux + systemd）
 tools/dsh-web-url.mjs    DSH Go 托管启动器（Node 版，跨平台：Linux / Windows / WSL）
+tools/dsh-web-url/       DSH Go 托管启动器（Go 版，静态单文件，无运行时依赖）
+tools/build.sh           交叉编译上面这个 Go 二进制
+tools/test-launcher.sh   启动器行为测试（含与 .mjs 的逐字节对比）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
 ```
@@ -211,6 +214,46 @@ node ~/bin/dsh-web-url.mjs --state /tmp/old.env --timeout 2
 ```
 
 `dsh web` 重启后启动器会自行退出（横幅里的实例换代了），App 下次重连重跑命令、拿到新令牌。
+
+## 单一二进制（无运行时依赖，推荐）
+
+`.mjs` 需要 node，`.sh` 需要 `/bin/sh` + systemd。`tools/dsh-web-url/`（Go）是同一份契约的第三种实现：
+`CGO_ENABLED=0` 编出的**静态单文件**，Linux / Windows / macOS 行为一致，DSH Go 里只填这一个绝对路径。
+
+```sh
+# 任意装了 Go 1.21+ 的机器
+tools/build.sh                                   # dist/dsh-web-url-{linux,windows}-{amd64,arm64} 等
+GO=/home/you/.local/go/bin/go tools/build.sh     # 指定 go
+TARGETS="linux/amd64" tools/build.sh             # 只编一个
+```
+
+把对应平台的文件拷到固定位置即可（Linux/WSL 记得 `chmod 755`；Windows 用 `.exe`）。
+
+它比 `.mjs` 多做的一件事是**找状态文件**：WSL 里没有 `$USERPROFILE`，所以按顺序找，并在多个候选里选择：
+
+| 顺序 | 候选 |
+|---|---|
+| 1 | `--state` / `DSH_WEB_STATE` |
+| 2 | `$DSH_HOME/dsh-web-access/token.env` |
+| 3 | `~/.dsh/dsh-web-access/token.env` |
+| 4 | Linux 挂载的 Windows 盘：`/mnt/<盘>/Users/*/.dsh/dsh-web-access/token.env` |
+
+多个候选时：**HTTP 探针能通过的那个赢**（说明该令牌属于活着的那台实例），都通过不了再取 mtime 最新的。
+`--check --verbose` 会把候选和判定依据逐条打出来；`DSH_WEB_SEARCH_ROOTS` 可覆盖第 4 步的挂载根（测试用）。
+
+| 场景 | DSH Go 启动命令 |
+|---|---|
+| Linux / WSL | `/home/<user>/bin/dsh-web-url` |
+| Windows（OpenSSH） | `C:\Users\<user>\bin\dsh-web-url.exe` |
+
+自测：
+
+```sh
+LIVE_STATE=/path/to/token.env tools/test-launcher.sh
+```
+
+有 node 时它会先与 `dsh-web-url.mjs` 做**逐字节**对比（`--once` / `--json --once` / `--check`），再覆盖状态文件发现、
+旧令牌、缺文件、参数校验、看门狗换实例等断言。`--version` 打印构建版本与提交号，便于核对线上部署的是哪一版。
 
 ## 手动验证
 

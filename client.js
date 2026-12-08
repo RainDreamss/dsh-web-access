@@ -2355,14 +2355,14 @@ var qrcode = function() {
       qr: { width: '148px', height: '148px', overflow: 'hidden', lineHeight: 0, borderRadius: '4px', background: '#ffffff' },
     }
 
-    /** 2-second "已复制 / 复制失败" feedback state owned by one button. */
-    function useCopyFeedback() {
+    /** Copy-to-clipboard button with its own 2-second "已复制 / 复制失败" feedback. */
+    function CopyButton({ text, label }) {
       const [notice, setNotice] = useState('idle')
       const timer = useRef(undefined)
       useEffect(() => () => {
         if (timer.current !== undefined) clearTimeout(timer.current)
       }, [])
-      const copy = (text) => {
+      const onClick = () => {
         const show = (value) => {
           setNotice(value)
           if (timer.current !== undefined) clearTimeout(timer.current)
@@ -2378,7 +2378,11 @@ var qrcode = function() {
           () => show('failed'),
         )
       }
-      return [notice, copy]
+      return h(React.Fragment, null,
+        h('button', { type: 'button', style: s.button, onClick },
+          notice === 'copied' ? '已复制' : label),
+        notice === 'failed' && h('span', { style: s.error }, '复制失败，请手动选中复制'),
+      )
     }
 
     /** One QR code, rendered from an inline SVG string. */
@@ -2403,8 +2407,6 @@ var qrcode = function() {
 
     function WebAccessCard() {
       const [state, setState] = useState({ status: 'loading' })
-      const [urlNotice, copyUrl] = useCopyFeedback()
-      const [tokenNotice, copyToken] = useCopyFeedback()
 
       const load = () => {
         setState({ status: 'loading' })
@@ -2424,11 +2426,16 @@ var qrcode = function() {
                 if (typeof value === 'string' && value !== '') token = value
               } catch { /* token stays null */ }
             }
+            const launch = data.launch !== undefined && data.launch !== null ? data.launch : null
             setState({
               status: 'ok', url: data.url, token,
               port: typeof data.port === 'string' ? data.port : '',
               pid: typeof data.pid === 'number' ? data.pid : null,
               file: typeof data.file === 'string' ? data.file : '',
+              command: launch !== null && typeof launch.command === 'string' ? launch.command : '',
+              source: launch !== null && typeof launch.source === 'string' ? launch.source : '',
+              note: launch !== null && typeof launch.note === 'string' ? launch.note : '',
+              wsl: launch !== null && launch.wsl !== null && typeof launch.wsl === 'object' ? launch.wsl : null,
             })
           })
           .catch((error) => setState({ status: 'error', message: String((error && error.message) || error) }))
@@ -2439,12 +2446,14 @@ var qrcode = function() {
       const ok = state.status === 'ok'
       const url = ok ? state.url : ''
       const token = ok && state.token !== null ? state.token : ''
+      const command = ok ? state.command : ''
+      const wsl = ok ? state.wsl : null
 
       return h('div', { style: s.card },
         h('div', { style: s.head },
           h('div', { style: s.title }, '网页入口'),
           h('div', { style: s.sub },
-            '当前 dsh web 实例的登录地址与启动令牌。令牌随进程重启变化；本页展示的永远是当前实例。'),
+            '当前 dsh web 实例的登录地址、启动令牌，以及 DSH Go 该填的启动命令。令牌随进程重启变化，本页展示的永远是当前实例。'),
         ),
         state.status === 'loading' && h('div', { style: s.hint }, '正在读取…'),
         state.status === 'error' && h('div', { style: s.error },
@@ -2455,18 +2464,37 @@ var qrcode = function() {
               h('div', { style: s.label }, '登录 URL'),
               h('div', { style: s.value }, url),
               h('div', { style: s.actions },
-                h('button', { type: 'button', style: s.button, onClick: () => copyUrl(url) },
-                  urlNotice === 'copied' ? '已复制' : '复制 URL'),
-                urlNotice === 'failed' && h('span', { style: s.error }, '复制失败，请手动选中复制'),
+                h(CopyButton, { text: url, label: '复制 URL' }),
               ),
             ),
             h('div', { style: s.block },
               h('div', { style: s.label }, '启动令牌'),
               h('div', { style: s.value }, token === '' ? '（未能解析出令牌）' : token),
               token !== '' && h('div', { style: s.actions },
-                h('button', { type: 'button', style: s.button, onClick: () => copyToken(token) },
-                  tokenNotice === 'copied' ? '已复制' : '复制令牌'),
-                tokenNotice === 'failed' && h('span', { style: s.error }, '复制失败，请手动选中复制'),
+                h(CopyButton, { text: token, label: '复制令牌' }),
+              ),
+            ),
+            h('div', { style: s.block },
+              h('div', { style: s.label }, 'DSH Go 启动命令（本机）'),
+              h('div', { style: s.value }, command === '' ? '（插件未提供）' : command),
+              command !== '' && h('div', { style: s.actions },
+                h(CopyButton, { text: command, label: '复制命令' }),
+              ),
+              state.source !== '' && h('div', { style: s.hint }, '解释器来源：' + state.source),
+              state.note !== '' && h('div', { style: s.hint }, state.note),
+              h('div', { style: s.hint },
+                'DSH Go → 远程主机 → 编辑 → 实例管理选「托管启动」，把这条粘进「启动命令」。'),
+            ),
+            wsl !== null && h('div', { style: s.block },
+              h('div', { style: s.label }, 'WSL（SSH 落在 WSL 时用这条）'),
+              h('div', { style: s.value }, wsl.windowsNode),
+              h('div', { style: s.actions },
+                h(CopyButton, { text: wsl.windowsNode, label: '复制 WSL 命令' }),
+              ),
+              h('div', { style: s.hint }, 'WSL 里自带 node 时也可以用（更快，脚本走 /mnt）：'),
+              h('div', { style: s.value }, wsl.nativeNode),
+              h('div', { style: s.actions },
+                h(CopyButton, { text: wsl.nativeNode, label: '复制（本机 node）' }),
               ),
             ),
             h('div', { style: s.block },
@@ -2475,16 +2503,14 @@ var qrcode = function() {
                 (state.port ? '端口 ' + state.port : '') +
                 (state.pid ? ' · PID ' + String(state.pid) : '') +
                 (state.file ? ' · 状态文件 ' + state.file : '')),
-              h('div', { style: s.hint },
-                'DSH Go 托管启动：把 tools/dsh-web-attach.sh 的绝对路径填进主机编辑页的「启动命令」。'),
               h('div', { style: s.actions },
                 h('button', { type: 'button', style: s.button, onClick: load }, '刷新'),
               ),
             ),
           ),
           ok && h('div', { style: s.qrRow },
-            h(Qr, { key: 'url', text: url, label: '扫码直连（含令牌）' }),
-            token !== '' && h(Qr, { key: 'token', text: token, label: '扫码取令牌' }),
+            h(Qr, { key: 'url', text: url, label: '扫码打开网页（含令牌）' }),
+            command !== '' && h(Qr, { key: 'command', text: command, label: '扫码复制启动命令' }),
           ),
         ),
       )

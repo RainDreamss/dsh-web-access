@@ -1,8 +1,0 @@
-# npm pack 时排除；注意不要排除 tools/bin（插件自带的启动器二进制）。
-# 一旦存在 .npmignore，npm 就不再读 .gitignore，两份需要手动保持一致。
-CLAUDE.md
-node_modules/
-*.tgz
-*.log
-dist/
-.git/

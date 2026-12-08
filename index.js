@@ -20,12 +20,17 @@
  * PID is not the instance they are about to connect to.
  */
 
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /** Required Host services. */
 export const inject = ['webServer', 'connection']
+
+/** Absolute path of this package (the launcher ships inside tools/). */
+const packageRoot = dirname(fileURLToPath(import.meta.url))
+const launcherPath = join(packageRoot, 'tools', 'dsh-web-url.mjs')
 
 /** Directory holding this plugin's generated state (never the package dir). */
 export function stateDir() {
@@ -36,6 +41,93 @@ export function stateDir() {
 /** Path of the shell-sourceable state file. */
 export function stateFile() {
   return join(stateDir(), 'token.env')
+}
+
+/** Quote one value for a cmd.exe command line. */
+function quoteWin(path) {
+  return `"${path}"`
+}
+
+/** Quote one value for a POSIX shell (single quotes, `'\''` escape). */
+function quotePosix(value) {
+  return `'${String(value).replaceAll("'", `'\\''`)}'`
+}
+
+/** A Windows drive path as a WSL path, or null when it is not one. */
+function toWslPath(winPath) {
+  const match = /^([A-Za-z]):[\\/](.*)$/.exec(winPath)
+  if (match === null) return null
+  return `/mnt/${match[1].toLowerCase()}/${match[2].replaceAll('\\', '/')}`
+}
+
+/** dsh's on-demand node.exe below $DSH_HOME/dsh-runtimes, when downloaded. */
+function runtimeNode(dshHome) {
+  let entries
+  try {
+    entries = readdirSync(join(dshHome, 'dsh-runtimes'), { withFileTypes: true })
+  } catch {
+    return null
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const candidate = join(dshHome, 'dsh-runtimes', entry.name, 'dependencies', 'node', 'bin', 'node.exe')
+    try {
+      if (statSync(candidate).isFile()) return candidate
+    } catch {
+      // not this one
+    }
+  }
+  return null
+}
+
+/**
+ * The launch command DSH Go should run, per endpoint.
+ *
+ * The plugin already knows every absolute path involved (the node that runs
+ * dsh, this package's launcher, the dsh home), so the user copies a string
+ * instead of composing one. On Windows the preferred interpreter is dsh's own
+ * downloaded node.exe; Electron-as-node is the fallback because it needs
+ * ELECTRON_RUN_AS_NODE, i.e. a cmd wrapper. When the package sits on a Windows
+ * drive, a WSL variant is offered as well: WSL runs the same launcher through
+ * Windows' node (interop) or through its own node.
+ */
+export function launchCommands() {
+  const dshHome = process.env.DSH_HOME ?? join(homedir(), '.dsh')
+  const result = {
+    platform: process.platform,
+    launcher: launcherPath,
+    source: '',
+    command: '',
+    note: '',
+    wsl: null,
+  }
+
+  if (process.platform === 'win32') {
+    const node = runtimeNode(dshHome)
+    if (node !== null) {
+      result.source = 'dsh-runtimes'
+      result.command = `${quoteWin(node)} ${quoteWin(launcherPath)}`
+    } else {
+      result.source = 'electron'
+      result.command = `set "ELECTRON_RUN_AS_NODE=1" && ${quoteWin(process.execPath)} ${quoteWin(launcherPath)}`
+      result.note = 'dsh 自带的 node.exe 还没下载，暂用 Electron-as-node（需要 cmd 设置环境变量）'
+    }
+    const wslScript = toWslPath(launcherPath)
+    const wslExe = toWslPath(process.execPath)
+    const wslNode = node === null ? null : toWslPath(node)
+    if (wslScript !== null && wslExe !== null) {
+      result.wsl = {
+        windowsNode: wslNode !== null
+          ? `${quotePosix(wslNode)} ${quotePosix(launcherPath)}`
+          : `ELECTRON_RUN_AS_NODE=1 ${quotePosix(wslExe)} ${quotePosix(launcherPath)}`,
+        nativeNode: `node ${quotePosix(wslScript)}`,
+      }
+    }
+  } else {
+    result.source = 'process'
+    result.command = `${quotePosix(process.execPath)} ${quotePosix(launcherPath)}`
+  }
+  return result
 }
 
 /** Quote one value for a `KEY='value'` line. */
@@ -93,6 +185,7 @@ function publish(ctx) {
     token,
     updatedAt: new Date().toISOString(),
     file: stateFile(),
+    launch: launchCommands(),
   }
   writeState(snapshot)
   return snapshot

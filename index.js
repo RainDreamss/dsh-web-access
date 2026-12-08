@@ -48,9 +48,18 @@ function quoteWin(path) {
   return `"${path}"`
 }
 
-/** Quote one value for a POSIX shell (single quotes, `'\''` escape). */
+/** Quote for POSIX shells (single quotes, `'\''` escape). */
 function quotePosix(value) {
   return `'${String(value).replaceAll("'", `'\\''`)}'`
+}
+
+/**
+ * Quote for a command that may be typed or copied by hand: only when the value
+ * contains a space. WSL entries in particular are entered on a phone keyboard
+ * and single quotes are easy to lose, so keep them out of the way.
+ */
+function quoteIfNeeded(value) {
+  return /\s/.test(value) ? quotePosix(value) : value
 }
 
 /** A Windows drive path as a WSL path, or null when it is not one. */
@@ -115,12 +124,16 @@ export function launchCommands() {
     const wslScript = toWslPath(launcherPath)
     const wslExe = toWslPath(process.execPath)
     const wslNode = node === null ? null : toWslPath(node)
+    // WSL commands are often typed or pasted by hand, and zsh eats unquoted
+    // backslashes ("C:\Users" -> "C:Users"), so use forward slashes in the
+    // Windows script path and quote only when a space makes it necessary.
+    const winScriptForward = launcherPath.replaceAll('\\', '/')
     if (wslScript !== null && wslExe !== null) {
       result.wsl = {
         windowsNode: wslNode !== null
-          ? `${quotePosix(wslNode)} ${quotePosix(launcherPath)}`
-          : `ELECTRON_RUN_AS_NODE=1 ${quotePosix(wslExe)} ${quotePosix(launcherPath)}`,
-        nativeNode: `node ${quotePosix(wslScript)}`,
+          ? `${wslNode} ${quoteIfNeeded(winScriptForward)}`
+          : `ELECTRON_RUN_AS_NODE=1 ${wslExe} ${quoteIfNeeded(winScriptForward)}`,
+        nativeNode: `node ${quoteIfNeeded(wslScript)}`,
       }
     }
   } else {

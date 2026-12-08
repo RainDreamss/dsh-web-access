@@ -2,7 +2,7 @@
 
 把当前 `dsh web` 进程的**登录 URL 与启动令牌**发布出来，供两处使用：
 
-1. **设置卡片**（设置 → 通用）：显示 URL、令牌与 DSH Go 的启动命令，各带复制按钮，另有 URL 与启动命令两个二维码；
+1. **设置页「WEB远程」**（设置 → WEB远程）：URL、启动令牌、DSH Go 启动命令（本机 / WSL 两条）各占一块，每块带复制按钮与二维码；
 2. **状态文件** `$DSH_HOME/dsh-web-access/token.env`（0600）：供 `tools/dsh-web-url.mjs` 读取，
    让 DSH Go 的「托管启动」在 `dsh web` 重启后仍能拿到**当前实例**的令牌。
 
@@ -31,7 +31,7 @@ dsh web: http://127.0.0.1:<port>/?token=<token>
 - **手机**：DSH Go 的「SSH 主机」+ 本插件的托管启动命令，令牌由启动器自动提供。
 
 这样链路的加密与身份校验都由 SSH 负责：没有公网 Web 端口、没有证书续期、没有反向代理要维护。
-浏览器每次需要的 token 从设置卡片或 `token.env` 取。
+浏览器每次需要的 token 从设置页「WEB远程」或 `token.env` 取。
 
 ## 安装形式
 
@@ -42,7 +42,7 @@ dsh web: http://127.0.0.1:<port>/?token=<token>
 
 ```
 index.js                 Host 半：注册 /dsh-web-access，写 token.env
-client.js                Client 半：设置卡片（内联二维码库）
+client.js                Client 半：设置 → WEB远程 页（内联二维码库）
 vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
 tools/dsh-web-url.mjs    DSH Go 托管启动器（唯一实现，纯 Node，随插件分发）
 tools/test-launcher.sh   启动器行为测试
@@ -107,8 +107,8 @@ loginctl enable-linger "$USER"
 
 ## 在 DSH Go 里填什么
 
-**不用手写命令。** 设置 → 通用 → 「网页入口」卡片会按当前主机把命令生成好，点「复制命令」粘过去即可；
-卡片同时给出 WSL 的两条变体，以及一条「启动命令」二维码，手机上扫码就能拿到字符串。
+**不用手写命令。** 设置 → WEB远程 会按当前主机把命令生成好：每块都有「复制」按钮，也有二维码，
+手机上扫码就能拿到完整字符串去粘贴。页面同时给出本机命令与 WSL 的两条变体。
 
 1. DSH Go → **远程主机** → 你的主机 → **编辑** → **DSH**：
 
@@ -196,12 +196,12 @@ systemctl --user restart dsh-web
 ## 安全
 
 - `token.env` 是完整凭据：能读它的人就能控制这台 dsh。保持 `0600`，不要进 git、不要外发。
-- URL 二维码把令牌编码成图像，截图同样等于泄露凭据（启动命令二维码不含令牌）。
+- URL 与令牌的二维码把凭据编码成图像，截图同样等于泄露凭据（启动命令与 WSL 命令的二维码不含令牌）。
 - 本插件不改变 dsh 的鉴权策略，只是把已有凭据换个地方呈现。
 
 ## 限制
 
-- 设置卡片挂在“设置 → 通用”的一行里；独立设置页需要客户端 slot 契约，后续再加。
+- 设置页依赖 `settings.section` slot；宿主不提供该 slot 时页面不会出现，仍可用 `token.env`。
 - 令牌随进程变化，卡片展示的是当前值；换实例后刷新页面或点卡片里的「刷新」。
 - 依赖 `webServer.getOrigin()` 与 `connection.authenticatedUrl()`，DSH 版本差异大时以实际 API 为准。
 - `dsh-web-url.mjs` 的活性判定要求横幅里的 host:port 从「启动命令所在的机器」可达；跨网络边界（例如

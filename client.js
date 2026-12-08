@@ -2521,7 +2521,7 @@ var qrcode = function() {
       return h('div', { style: s.page },
         h('div', { style: s.pageHead },
           h('div', null,
-            h('div', { style: s.pageTitle }, '网页入口'),
+            h('div', { style: s.pageTitle }, 'WEB远程'),
             h('div', { style: s.sub },
               '当前 dsh web 实例的登录地址、启动令牌与 DSH Go 启动命令。令牌随进程重启变化，本页展示的永远是当前实例。'),
           ),
@@ -2550,14 +2550,14 @@ var qrcode = function() {
     return {
       inject: ['slots'],
       apply(ctx) {
-        // A first-class Settings section ("设置 → 网页入口") rather than a row
+        // A first-class Settings section ("设置 → WEB远程") rather than a row
         // inside Settings > General; the shell owns the nav entry and takes the
         // label from `label`.
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: 'web-access',
           order: 60,
-          label: () => '网页入口',
+          label: () => 'WEB远程',
         }, WebAccessPage))
         ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
           name: 'settings.section.icon',

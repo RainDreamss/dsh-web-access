@@ -44,7 +44,8 @@ dsh web: http://127.0.0.1:<port>/?token=<token>
 index.js                 Host 半：注册 /dsh-web-access，写 token.env
 client.js                Client 半：设置卡片（内联二维码库）
 vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
-tools/dsh-web-attach.sh  DSH Go 托管启动脚本
+tools/dsh-web-attach.sh  DSH Go 托管启动脚本（Linux + systemd）
+tools/dsh-web-url.mjs    DSH Go 托管启动器（Node 版，跨平台：Linux / Windows / WSL）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
 ```
@@ -128,6 +129,9 @@ loginctl enable-linger "$USER"
 
    必须是**绝对路径**；写 `~/bin/...` 在非登录 SSH shell 里可能不展开。
 
+   主机不是「Linux + systemd」时（Windows、WSL、没有 systemd 的 Linux），改用下面
+   「跨平台启动命令」里的那一行。
+
 3. 保存后再点「测试连接」，结果在页面底部逐项显示：连接服务器、验证主机指纹、启动 DSH、建立隧道、登录。
 
 脚本的行为：
@@ -139,6 +143,70 @@ loginctl enable-linger "$USER"
 | 多台手机同时连 | 各自一个实例、各自退出，互不干扰 |
 
 脚本不设全局锁、不杀别人的进程；`systemctl --user start` 和读状态文件都是幂等的。
+
+## 跨平台启动命令（Windows / WSL）
+
+`tools/dsh-web-attach.sh` 依赖 `/bin/sh`、`systemd` 和 `/proc`，只在 Linux 上成立。Windows 没有这些，
+WSL 里的 systemd 也管不到 Windows 侧的 `dsh web`。`tools/dsh-web-url.mjs` 用纯 Node 实现同一份契约
+（打印一行横幅，进程活着 = 隧道活着），零依赖，一套逻辑覆盖 Linux / Windows / WSL。
+
+它不靠 PID 判断实例是否还活着：`token.env` 里的 PID 是「写文件那个进程」的，跨 OS 边界没有意义
+（WSL 里读到的是 Windows PID）。判断方式是对监听发一个请求：
+
+```
+GET <origin>/?token=<token>
+  2xx/3xx  → 这个令牌属于当前活着的实例
+  401/403  → 状态文件是旧的，等插件写入新令牌
+  连接被拒  → 监听还没起来
+```
+
+| 选项 | 作用 |
+|---|---|
+| `--once` | 打印一次横幅就退出（自测用） |
+| `--json` | 打印结构化快照（url / token / port / pid / verified） |
+| `--check` | 逐项断言：状态文件、URL、令牌、PID、横幅格式、探针 |
+| `--state PATH` | 指定状态文件（默认 `$DSH_HOME/dsh-web-access/token.env`） |
+| `--interval` / `--timeout` | 看门狗轮询间隔 / 等待可用实例的上限（秒，默认 5 / 60） |
+| `--no-probe` | 跳过 HTTP 探针（仅在探针不可达、但你能从别处确认实例活着时用） |
+| `--verbose` | 把判断过程打到 stderr |
+
+退出码：`0` 正常（实例换代或父进程消失）· `1` 用法或状态文件错误 · `2` 超时仍没有状态文件 ·
+`3` 监听不可达或令牌一直被拒。stdout 只有横幅，诊断一律走 stderr。
+
+### 启动命令怎么写
+
+| 场景 | 启动命令 |
+|---|---|
+| Linux + systemd | 仍用脚本：`/home/<你的用户名>/bin/dsh-web-attach.sh` |
+| Windows（cmd / Windows OpenSSH） | `set "ELECTRON_RUN_AS_NODE=1" && "<DSH 安装目录>\DeepSeek Harness.exe" "<用户目录>\bin\dsh-web-url.mjs"` |
+| WSL（22 端口在 WSL 里） | `DSH_HOME=/mnt/c/Users/<user>/.dsh node /mnt/c/Users/<user>/bin/dsh-web-url.mjs` |
+
+Windows 侧没有独立的 `node`，但 DSH 自己带了一个：`resources\runtime\cli\bin\dsh.cmd` 就是用
+`ELECTRON_RUN_AS_NODE=1` 启动 `DeepSeek Harness.exe` 的（实测 Node 24）。机器上另装了真 `node` 的话，
+把命令换成 `node "<...>\dsh-web-url.mjs"` 更省事。
+
+WSL 场景有两个前提：22 端口落在 WSL，且 `127.0.0.1:3080` 从 WSL 里能到 Windows 侧的监听
+（镜像网络的 WSL 满足；NAT 模式请先在 WSL 里验证
+`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/` 是 303/401 而不是连接失败）。
+另外 `DSH_HOME` 必须指向 Windows 侧的 `.dsh`，否则会去找 WSL 自己的 `~/.dsh`。
+
+### 安装与自测
+
+```sh
+# Linux：装到固定位置
+install -m 755 tools/dsh-web-url.mjs ~/bin/dsh-web-url.mjs
+
+# 单次打印（应输出一行 dsh web: ...）
+node ~/bin/dsh-web-url.mjs --once
+
+# 逐项断言
+node ~/bin/dsh-web-url.mjs --check
+
+# 旧令牌应被判为陈旧：--state 指向伪造的旧文件，2 秒后退出码 3
+node ~/bin/dsh-web-url.mjs --state /tmp/old.env --timeout 2
+```
+
+`dsh web` 重启后启动器会自行退出（横幅里的实例换代了），App 下次重连重跑命令、拿到新令牌。
 
 ## 手动验证
 
@@ -165,3 +233,5 @@ timeout 10 ~/bin/dsh-web-attach.sh
 - 设置卡片挂在“设置 → 通用”的一行里；独立设置页需要客户端 slot 契约，后续再加。
 - 令牌随进程变化，卡片展示的是当前值；换实例后刷新页面或点卡片里的「刷新」。
 - 依赖 `webServer.getOrigin()` 与 `connection.authenticatedUrl()`，DSH 版本差异大时以实际 API 为准。
+- `dsh-web-url.mjs` 的活性判定要求横幅里的 host:port 从「启动命令所在的机器」可达；跨网络边界（例如
+  转发到另一台机器）时它只能信状态文件，必要时用 `--no-probe`。

@@ -1,16 +1,15 @@
 /**
- * Client half of the dsh-web-access bundle: one card in Settings > General.
- * It fetches `/dsh-web-access` from the Host and shows the current instance's
- * login URL and launch token, each with a copy button, plus two QR codes (the
- * full URL for a direct scan, and the raw token for DSH Go's host editor).
+ * Client half: a dedicated Settings section ("WEB远程") for this dsh web
+ * instance. It fetches `/dsh-web-access` from the Host and shows the current
+ * instance's login URL, launch token, DSH Go launch command and both WSL
+ * variants — each in its own block with a copy button and a QR code.
  *
- * Slot contract basis: @deepseek-ai/dsh-client-ui-settings-general
- * (src/client/index.ts registers rows into 'settings.general.item' with
- * { name, id, order }; the row's owner passes no props, the row draws its own
- * label and content).
+ * Slot contract basis: `settings.section` / `settings.section.icon`, as used by
+ * the settings shell (dsh-remote registers the same pair: `label` is a function,
+ * the icon component receives `{ size }`).
  *
  * The state file `$DSH_HOME/dsh-web-access/token.env` that the Host writes
- * alongside this card is what tools/dsh-web-attach.sh hands to DSH Go.
+ * alongside this page is what tools/dsh-web-url.mjs hands to DSH Go.
  *
  * Visible copy is hardcoded Chinese; the qrcode-generator library
  * (vendor/qrcode.js 1.4.4, Kazuhiko Arase, MIT — license header retained below)

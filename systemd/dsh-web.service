@@ -8,11 +8,11 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=%h
 Environment=DSH_HOME=%h/.dsh
-# 每次启动前清掉上一个实例的横幅和 token，只保留本次实例的内容
-ExecStartPre=/bin/sh -c 'mkdir -p "%h/.dsh/dsh-web-access" && rm -f "%h/.dsh/dsh-web-access/web.out" "%h/.dsh/dsh-web-access/token.env"'
+# 每次启动前清掉上一个实例的 token，只保留本次实例写入的内容
+ExecStartPre=/bin/sh -c 'mkdir -p "%h/.dsh/dsh-web-access" && rm -f "%h/.dsh/dsh-web-access/token.env"'
 ExecStart=%h/.npm-global/bin/dsh web --no-open --port 3080
-# stdout 只有启动横幅（URL/token）；stderr 的运行日志进 journal
-StandardOutput=append:%h/.dsh/dsh-web-access/web.out
+# 启动器只读 token.env；运行日志统一进 journal
+StandardOutput=journal
 StandardError=journal
 Restart=on-failure
 RestartSec=3

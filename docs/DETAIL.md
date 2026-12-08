@@ -2,7 +2,7 @@
 
 ## 一句话
 
-把当前 `dsh web` 实例的登录 URL 与启动令牌发布给设置界面和 `dsh-web-attach.sh`，让 systemd 托管的 dsh 能被 DSH Go「托管启动」稳定接管。
+把当前 `dsh web` 实例的登录 URL 与启动令牌发布给设置界面和内置的 Node 启动器，让 systemd 托管的 dsh 能被 DSH Go「托管启动」稳定接管。
 
 ## 它会显示什么
 
@@ -27,7 +27,7 @@
 ## 依赖
 
 - DSH Web/Desktop（`webServer`、`connection` 服务）
-- 可选：systemd 用户单元 + `tools/dsh-web-attach.sh`
+- 可选：systemd 用户单元（模板见 `systemd/`）
 
 ## 边界
 

@@ -7,7 +7,7 @@
  *  1. an in-process HTTP route `/dsh-web-access` returning JSON, used by the
  *     Settings card (two QR codes, copy buttons);
  *  2. a shell-sourceable state file `$DSH_HOME/dsh-web-access/token.env`
- *     (0600), used by the `dsh-web-attach.sh` launcher so DSH Go's managed
+ *     (0600), used by the `dsh-web-url.mjs` launcher so DSH Go's managed
  *     mode can read the CURRENT instance token without parsing logs.
  *
  * API basis (installed sources):
@@ -154,7 +154,7 @@ function writeState(snapshot) {
   mkdirSync(dir, { recursive: true })
   const body = [
     '# dsh-web-access: generated state for the CURRENT dsh web instance.',
-    '# Sourced by tools/dsh-web-attach.sh; do not edit by hand.',
+    '# Read by tools/dsh-web-url.mjs; do not edit by hand.',
     `DSH_WEB_PID=${snapshot.pid}`,
     `DSH_WEB_PORT=${snapshot.port}`,
     `DSH_WEB_URL=${quote(snapshot.url)}`,

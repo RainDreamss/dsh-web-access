@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Publishes this dsh web process's login URL and launch token: a Settings card with two QR codes (URL and token) plus copy buttons, and a shell-sourceable state file that tools/dsh-web-attach.sh hands to DSH Go's managed mode.",
+  "description": "Publishes this dsh web process's login URL and launch token: a Settings section (WEB远程) with URL, token, launch-command and WSL blocks (copy + QR), and a state file read by the bundled Node launcher that DSH Go's managed mode runs.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

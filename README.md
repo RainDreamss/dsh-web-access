@@ -46,7 +46,6 @@ client.js                Client 半：设置 → WEB远程 页（内联二维码
 vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
 tools/dsh-web-url.mjs    DSH Go 托管启动器（唯一实现，纯 Node，随插件分发）
 tools/test-launcher.sh   启动器行为测试
-tools/dsh-web-attach.sh  旧实现（Linux + systemd 专用，仅作兼容保留）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
 docs/ARCHITECTURE.md     方案与架构（与 dsh-remote / DSH Go 的配合）
@@ -81,16 +80,16 @@ DSH_WEB_UPDATED='2026-12-06T21:11:03.000Z'
 ```
 
 权限 `0600`，先写临时文件再 `rename`，读取方不会看到半个文件。插件不可用或尚未绑定时，
-脚本会回退读取同目录的 `web.out`（systemd 捕获的启动横幅）。
+启动器会在超时后以 exit 2 退出（不再解析 dsh 的启动横幅）。
 
 ## systemd
 
-`systemd/dsh-web.service` 是模板；关键是把启动横幅和状态文件放到同一个目录，并在启动前清理：
+`systemd/dsh-web.service` 是模板；关键是启动前清掉旧的状态文件（新启动器只读 `token.env`）：
 
 ```ini
-ExecStartPre=/bin/sh -c 'mkdir -p "%h/.dsh/dsh-web-access" && rm -f "%h/.dsh/dsh-web-access/web.out" "%h/.dsh/dsh-web-access/token.env"'
+ExecStartPre=/bin/sh -c 'mkdir -p "%h/.dsh/dsh-web-access" && rm -f "%h/.dsh/dsh-web-access/token.env"'
 ExecStart=%h/.npm-global/bin/dsh web --no-open --port 3080
-StandardOutput=append:%h/.dsh/dsh-web-access/web.out
+StandardOutput=journal
 StandardError=journal
 ```
 
@@ -179,7 +178,6 @@ LIVE_STATE=/path/to/token.env tools/test-launcher.sh   # 需要 node
 14 条断言：横幅、`--json`、`--check`、追加参数、旧令牌(3)、缺文件(2)、未知参数(1)、`--interval 0`(1)、
 `--version`、`--help`、`/mnt` 发现、`--state` 优先、`--dsh-home`、看门狗换实例退出 0。
 
-> 旧实现 `tools/dsh-web-attach.sh`（Linux + systemd 专用）仍然保留，行为等价，仅作兼容；新部署不需要它。
 ## 手动验证
 
 ```sh

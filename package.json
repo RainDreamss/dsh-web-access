@@ -19,6 +19,10 @@
     "icon.svg",
     "vendor/qrcode.js"
   ],
+  "scripts": {
+    "build": "sh tools/build.sh",
+    "prepack": "sh tools/prepack.sh"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

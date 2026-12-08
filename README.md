@@ -47,7 +47,9 @@ vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
 tools/dsh-web-attach.sh  DSH Go 托管启动脚本（Linux + systemd）
 tools/dsh-web-url.mjs    DSH Go 托管启动器（Node 版，跨平台：Linux / Windows / WSL）
 tools/dsh-web-url/       DSH Go 托管启动器（Go 版，静态单文件，无运行时依赖）
-tools/build.sh           交叉编译上面这个 Go 二进制
+tools/bin/               上面这个的编译产物（git 忽略，随插件包分发）
+tools/build.sh           交叉编译
+tools/prepack.sh         打包前检查二进制是否就位
 tools/test-launcher.sh   启动器行为测试（含与 .mjs 的逐字节对比）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
@@ -149,6 +151,9 @@ loginctl enable-linger "$USER"
 
 ## 跨平台启动命令（Windows / WSL）
 
+> 这一节是 Node 版（`tools/dsh-web-url.mjs`）的用法，保留作**参考实现与测试金标准**；
+> 实际部署请优先用下面的「单一二进制」，它不需要 node，也不用往 `~/bin` 拷。
+
 `tools/dsh-web-attach.sh` 依赖 `/bin/sh`、`systemd` 和 `/proc`，只在 Linux 上成立。Windows 没有这些，
 WSL 里的 systemd 也管不到 Windows 侧的 `dsh web`。`tools/dsh-web-url.mjs` 用纯 Node 实现同一份契约
 （打印一行横幅，进程活着 = 隧道活着），零依赖，一套逻辑覆盖 Linux / Windows / WSL。
@@ -215,19 +220,33 @@ node ~/bin/dsh-web-url.mjs --state /tmp/old.env --timeout 2
 
 `dsh web` 重启后启动器会自行退出（横幅里的实例换代了），App 下次重连重跑命令、拿到新令牌。
 
-## 单一二进制（无运行时依赖，推荐）
+## 单一二进制（随插件分发，推荐）
 
 `.mjs` 需要 node，`.sh` 需要 `/bin/sh` + systemd。`tools/dsh-web-url/`（Go）是同一份契约的第三种实现：
-`CGO_ENABLED=0` 编出的**静态单文件**，Linux / Windows / macOS 行为一致，DSH Go 里只填这一个绝对路径。
+`CGO_ENABLED=0` 编出的**静态单文件**，并且**作为插件包的一部分**（`tools/bin/`）分发，
+DSH Go 里只填它的绝对路径——不需要 node，也不需要额外往 `~/bin` 拷一份。
 
 ```sh
-# 任意装了 Go 1.21+ 的机器
-tools/build.sh                                   # dist/dsh-web-url-{linux,windows}-{amd64,arm64} 等
-GO=/home/you/.local/go/bin/go tools/build.sh     # 指定 go
-TARGETS="linux/amd64" tools/build.sh             # 只编一个
+sh tools/build.sh                                # 产物：tools/bin/dsh-web-url-<os>-<arch>[.exe]
+GO=/home/you/.local/go/bin/go sh tools/build.sh  # 指定 go
+TARGETS="linux/amd64" sh tools/build.sh          # 只编一个
 ```
 
-把对应平台的文件拷到固定位置即可（Linux/WSL 记得 `chmod 755`；Windows 用 `.exe`）。
+`tools/bin/` 是 git 忽略的（二进制不进仓库），但会跟着插件走：
+
+- **link 安装**（桌面端）：`~/.dsh/profiles/<profile>/node_modules/dsh-web-access/` 就是仓库本身，
+  编译一次，DSH Go 直接指向那个路径即可；
+- **tarball 安装**：`npm pack` 会带上 `tools/bin/`（`prepack` 会检查，缺文件直接报错），
+  所以**打包前先在构建机跑一次 `tools/build.sh`**。
+
+| 场景 | DSH Go 启动命令 |
+|---|---|
+| Linux / WSL | `/home/<user>/.dsh/profiles/<profile>/node_modules/dsh-web-access/tools/bin/dsh-web-url-linux-amd64` |
+| Windows（OpenSSH） | `C:\Users\<user>\.dsh\profiles\<profile>\node_modules\dsh-web-access\tools\bin\dsh-web-url-windows-amd64.exe` |
+
+WSL 里可以直接用 `/mnt/c/Users/<user>/.dsh/...` 那条路径执行 Windows 侧安装的这份二进制：它会自动找到
+`/mnt/c/Users/<user>/.dsh/dsh-web-access/token.env`，不需要装 Go、不需要 shim、不需要副本。
+（也可以拷到 `~/bin/dsh-web-url` 图个短命令，行为完全一样。）
 
 它比 `.mjs` 多做的一件事是**找状态文件**：WSL 里没有 `$USERPROFILE`，所以按顺序找，并在多个候选里选择：
 
@@ -240,11 +259,6 @@ TARGETS="linux/amd64" tools/build.sh             # 只编一个
 
 多个候选时：**HTTP 探针能通过的那个赢**（说明该令牌属于活着的那台实例），都通过不了再取 mtime 最新的。
 `--check --verbose` 会把候选和判定依据逐条打出来；`DSH_WEB_SEARCH_ROOTS` 可覆盖第 4 步的挂载根（测试用）。
-
-| 场景 | DSH Go 启动命令 |
-|---|---|
-| Linux / WSL | `/home/<user>/bin/dsh-web-url` |
-| Windows（OpenSSH） | `C:\Users\<user>\bin\dsh-web-url.exe` |
 
 自测：
 

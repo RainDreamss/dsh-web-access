@@ -1,12 +1,13 @@
 #!/bin/sh
-# Cross-compile the launcher. CGO is off, so the binaries are fully static and
-# carry no runtime dependency.
+# Cross-compile the launcher into the package itself (tools/bin), so the
+# binaries ship with the plugin: a link install exposes them under the profile
+# directory, and `npm pack` carries them into the tarball.
 #
-#   tools/build.sh                       # default targets, output to dist/
+#   tools/build.sh                       # default targets
 #   GO=/home/crazy/.local/go/bin/go tools/build.sh
 #   TARGETS="linux/amd64" tools/build.sh # subset
 #
-# Output: dist/dsh-web-url-<os>-<arch>[.exe]  (git-ignored)
+# Output: tools/bin/dsh-web-url-<os>-<arch>[.exe]  (git-ignored, build before packing)
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -16,7 +17,7 @@ TARGETS=${TARGETS:-"linux/amd64 linux/arm64 windows/amd64 darwin/arm64"}
 
 ver=${VERSION:-$(git -C "$repo" describe --tags --always 2>/dev/null || echo dev)}
 commit=${COMMIT:-$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)}
-out=${OUT:-$repo/dist}
+out=${OUT:-$here/bin}
 
 mkdir -p "$out"
 cd "$here/dsh-web-url"

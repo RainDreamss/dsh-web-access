@@ -11,7 +11,7 @@ set -u
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(dirname -- "$here")
-BIN=${BIN:-$repo/dist/dsh-web-url-linux-amd64}
+BIN=${BIN:-$repo/tools/bin/dsh-web-url-linux-amd64}
 MJS=${MJS:-$here/dsh-web-url.mjs}
 NODE=${NODE:-$(command -v node 2>/dev/null || true)}
 

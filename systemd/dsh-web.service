@@ -1,0 +1,25 @@
+[Unit]
+Description=DeepSeek Harness Web GUI (dsh web)
+Documentation=https://github.com/deepseek-ai/deepseek-harness
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+Environment=DSH_HOME=%h/.dsh
+# 每次启动前清掉上一个实例的横幅和 token，只保留本次实例的内容
+ExecStartPre=/bin/sh -c 'mkdir -p "%h/.dsh/dsh-web-access" && rm -f "%h/.dsh/dsh-web-access/web.out" "%h/.dsh/dsh-web-access/token.env"'
+ExecStart=%h/.npm-global/bin/dsh web --no-open --port 3080
+# stdout 只有启动横幅（URL/token）；stderr 的运行日志进 journal
+StandardOutput=append:%h/.dsh/dsh-web-access/web.out
+StandardError=journal
+Restart=on-failure
+RestartSec=3
+# 不做定时重启：会话进行到一半被重启会中断回合
+KillSignal=SIGTERM
+# 优雅退出上限 5 秒，与 dsh 自身的 dispose 上限一致
+TimeoutStopSec=5
+
+[Install]
+WantedBy=default.target

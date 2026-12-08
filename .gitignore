@@ -1,0 +1,6 @@
+# 本地交接文档，不要提交
+CLAUDE.md
+
+node_modules/
+*.tgz
+*.log

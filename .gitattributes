@@ -1,0 +1,5 @@
+# 统一 LF：tools/ 下的脚本要被 Linux 直接执行，仓库也可能在 Windows 侧 npm pack 后拿到 Linux 跑。
+# 不设 text=auto 以外的东西；二进制（icon.svg 等）由 git 自行判定。
+* text=auto eol=lf
+*.sh text eol=lf
+*.mjs text eol=lf

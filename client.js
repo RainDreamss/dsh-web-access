@@ -2353,6 +2353,22 @@ var qrcode = function() {
       qrRow: { display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start' },
       qrBox: { display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'center', maxWidth: '160px' },
       qr: { width: '148px', height: '148px', overflow: 'hidden', lineHeight: 0, borderRadius: '4px', background: '#ffffff' },
+      page: { display: 'flex', flexDirection: 'column', gap: '18px', padding: '4px 0 24px', minWidth: 0 },
+      pageHead: {
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+        gap: '16px', flexWrap: 'wrap',
+      },
+      pageTitle: { fontSize: '18px', lineHeight: '26px', color: 'var(--dsw-alias-label-primary)' },
+      sections: { display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'stretch' },
+      section: {
+        flex: '1 1 280px', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '8px',
+        padding: '14px', borderRadius: '12px', background: 'var(--dsw-alias-bg-module-platform)', minWidth: 0,
+      },
+      sectionTitleRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' },
+      sectionTitle: {
+        fontSize: '13px', lineHeight: '20px', fontWeight: 600, color: 'var(--dsw-alias-label-primary)',
+      },
+      qrWrap: { display: 'flex', justifyContent: 'center', paddingTop: '2px' },
     }
 
     /** Copy-to-clipboard button with its own 2-second "已复制 / 复制失败" feedback. */
@@ -2401,11 +2417,37 @@ var qrcode = function() {
       if (svg === '') return null
       return h('div', { style: s.qrBox },
         h('div', { style: s.qr, dangerouslySetInnerHTML: { __html: svg } }),
-        h('div', { style: s.hint }, label),
+        label !== undefined && h('div', { style: s.hint }, label),
       )
     }
 
-    function WebAccessCard() {
+    /** The settings-nav glyph for this section (the shell falls back to a gear). */
+    function SectionIcon({ size = 16 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        'aria-hidden': 'true', style: { display: 'block' },
+      },
+      h('circle', { cx: 12, cy: 12, r: 8.6, stroke: 'currentColor', strokeWidth: 1.6 }),
+      h('path', {
+        d: 'M3.4 12h17.2M12 3.4c2.6 2.6 2.6 14.6 0 17.2M12 3.4c-2.6 2.6-2.6 14.6 0 17.2',
+        stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round',
+      }))
+    }
+
+    /** One titled block: title + copy on top, the value, then its QR underneath. */
+    function Block({ title, value, qr, hint }) {
+      return h('div', { style: s.section },
+        h('div', { style: s.sectionTitleRow },
+          h('div', { style: s.sectionTitle }, title),
+          value !== '' && h(CopyButton, { text: value, label: '复制' }),
+        ),
+        h('div', { style: s.value }, value === '' ? '（未提供）' : value),
+        qr !== '' && h('div', { style: s.qrWrap }, h(Qr, { text: qr })),
+        hint !== '' && h('div', { style: s.hint }, hint),
+      )
+    }
+
+    function WebAccessPage() {
       const [state, setState] = useState({ status: 'loading' })
 
       const load = () => {
@@ -2449,71 +2491,58 @@ var qrcode = function() {
       const command = ok ? state.command : ''
       const wsl = ok ? state.wsl : null
 
-      return h('div', { style: s.card },
-        h('div', { style: s.head },
-          h('div', { style: s.title }, '网页入口'),
-          h('div', { style: s.sub },
-            '当前 dsh web 实例的登录地址、启动令牌，以及 DSH Go 该填的启动命令。令牌随进程重启变化，本页展示的永远是当前实例。'),
+      const blocks = []
+      if (ok) {
+        blocks.push({ key: 'url', title: '登录 URL', value: url, qr: url, hint: '扫码直接打开网页（含令牌）' })
+        blocks.push({
+          key: 'token', title: '启动令牌', value: token, qr: token,
+          hint: '「仅连接」模式手填；也可扫码取令牌',
+        })
+        if (command !== '') {
+          blocks.push({
+            key: 'command', title: 'DSH Go 启动命令（本机）', value: command, qr: command,
+            hint: 'DSH Go → 远程主机 → 编辑 → 托管启动 → 启动命令',
+          })
+        }
+        if (wsl !== null && typeof wsl.nativeNode === 'string' && wsl.nativeNode !== '') {
+          blocks.push({
+            key: 'wsl-native', title: 'WSL 命令（原生 node，推荐）', value: wsl.nativeNode, qr: wsl.nativeNode,
+            hint: 'WSL 自带 node 时用这条；进程生命周期跟随 SSH 会话',
+          })
+        }
+        if (wsl !== null && typeof wsl.windowsNode === 'string' && wsl.windowsNode !== '') {
+          blocks.push({
+            key: 'wsl-win', title: 'WSL 命令（Windows node，备选）', value: wsl.windowsNode, qr: wsl.windowsNode,
+            hint: 'WSL 没有 node 时用这条；会话结束后进程可能残留，靠令牌轮换退出',
+          })
+        }
+      }
+
+      return h('div', { style: s.page },
+        h('div', { style: s.pageHead },
+          h('div', null,
+            h('div', { style: s.pageTitle }, '网页入口'),
+            h('div', { style: s.sub },
+              '当前 dsh web 实例的登录地址、启动令牌与 DSH Go 启动命令。令牌随进程重启变化，本页展示的永远是当前实例。'),
+          ),
+          h('div', { style: s.actions },
+            h('button', { type: 'button', style: s.button, onClick: load }, '刷新'),
+          ),
         ),
         state.status === 'loading' && h('div', { style: s.hint }, '正在读取…'),
         state.status === 'error' && h('div', { style: s.error },
           '无法获取登录信息（' + state.message + '）。请从本机的网页界面打开本页。'),
-        ok && h('div', { style: s.grid },
-          h('div', { style: s.fields },
-            h('div', { style: s.block },
-              h('div', { style: s.label }, '登录 URL'),
-              h('div', { style: s.value }, url),
-              h('div', { style: s.actions },
-                h(CopyButton, { text: url, label: '复制 URL' }),
-              ),
-            ),
-            h('div', { style: s.block },
-              h('div', { style: s.label }, '启动令牌'),
-              h('div', { style: s.value }, token === '' ? '（未能解析出令牌）' : token),
-              token !== '' && h('div', { style: s.actions },
-                h(CopyButton, { text: token, label: '复制令牌' }),
-              ),
-            ),
-            h('div', { style: s.block },
-              h('div', { style: s.label }, 'DSH Go 启动命令（本机）'),
-              h('div', { style: s.value }, command === '' ? '（插件未提供）' : command),
-              command !== '' && h('div', { style: s.actions },
-                h(CopyButton, { text: command, label: '复制命令' }),
-              ),
-              state.source !== '' && h('div', { style: s.hint }, '解释器来源：' + state.source),
-              state.note !== '' && h('div', { style: s.hint }, state.note),
-              h('div', { style: s.hint },
-                'DSH Go → 远程主机 → 编辑 → 实例管理选「托管启动」，把这条粘进「启动命令」。'),
-            ),
-            wsl !== null && h('div', { style: s.block },
-              h('div', { style: s.label }, 'WSL（SSH 落在 WSL 时用这条）'),
-              h('div', { style: s.hint }, '推荐：WSL 自带 node 时用这条（进程生命周期跟随 SSH 会话，断开即退出）'),
-              h('div', { style: s.value }, wsl.nativeNode),
-              h('div', { style: s.actions },
-                h(CopyButton, { text: wsl.nativeNode, label: '复制 WSL 命令' }),
-              ),
-              h('div', { style: s.hint },
-                'WSL 没有 node 时退回这条（借 Windows 的 node；会话结束后进程可能残留，靠令牌轮换退出）：'),
-              h('div', { style: s.value }, wsl.windowsNode),
-              h('div', { style: s.actions },
-                h(CopyButton, { text: wsl.windowsNode, label: '复制（Windows node）' }),
-              ),
-            ),
-            h('div', { style: s.block },
-              h('div', { style: s.label }, '实例信息'),
-              h('div', { style: s.hint },
-                (state.port ? '端口 ' + state.port : '') +
-                (state.pid ? ' · PID ' + String(state.pid) : '') +
-                (state.file ? ' · 状态文件 ' + state.file : '')),
-              h('div', { style: s.actions },
-                h('button', { type: 'button', style: s.button, onClick: load }, '刷新'),
-              ),
-            ),
-          ),
-          ok && h('div', { style: s.qrRow },
-            h(Qr, { key: 'url', text: url, label: '扫码打开网页（含令牌）' }),
-            command !== '' && h(Qr, { key: 'command', text: command, label: '扫码复制启动命令' }),
-          ),
+        ok && h('div', { style: s.sections },
+          blocks.map((block) => h(Block, { key: block.key, ...block })),
+        ),
+        ok && h('div', { style: s.section },
+          h('div', { style: s.sectionTitle }, '实例信息'),
+          h('div', { style: s.hint },
+            (state.port ? '端口 ' + state.port : '') +
+            (state.pid ? ' · PID ' + String(state.pid) : '') +
+            (state.file ? ' · 状态文件 ' + state.file : '')),
+          state.source !== '' && h('div', { style: s.hint }, '解释器来源：' + state.source),
+          state.note !== '' && h('div', { style: s.hint }, state.note),
         ),
       )
     }
@@ -2521,11 +2550,19 @@ var qrcode = function() {
     return {
       inject: ['slots'],
       apply(ctx) {
-        ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-          name: 'settings.general.item',
+        // A first-class Settings section ("设置 → 网页入口") rather than a row
+        // inside Settings > General; the shell owns the nav entry and takes the
+        // label from `label`.
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
           id: 'web-access',
-          order: 98,
-        }, WebAccessCard))
+          order: 60,
+          label: () => '网页入口',
+        }, WebAccessPage))
+        ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon',
+          id: 'web-access',
+        }, SectionIcon))
       },
     }
   },

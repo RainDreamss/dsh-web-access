@@ -1,10 +1,13 @@
 {
   "name": "dsh-web-access",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "description": "Publishes this dsh web process's login URL and launch token: a Settings section (WEB远程) with URL, token, launch-command and WSL blocks (copy + QR), and a state file read by the bundled Node launcher that DSH Go's managed mode runs.",
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

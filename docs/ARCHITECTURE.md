@@ -44,6 +44,23 @@ URL / 令牌发布出去，并让 DSH Go 在隧道建立前拿到它**。另外�
 本插件把这两件事拆开：**进程生命周期归 `dsh web`（systemd / 桌面 App），令牌转发归启动器**。
 启动器每次被 DSH Go 调用时都重新读状态文件，因此永远拿到当前实例的令牌。
 
+### dsh 0.3.0 之后
+
+0.3.0 把**登录态**持久化了，但没有改变令牌的进程属性：
+
+| 0.3.0 的变化 | 对本插件的影响 |
+|---|---|
+| 签名密钥落盘（`client-connection/browser-session`）、默认 30 天（可配）的签名 Cookie、登录台账 | **浏览器**首次登录后跨重启不再 401；插件里"刷新页面重取令牌"只在新设备/新实例时需要 |
+| `connection.authenticatedUrl()`、`connection.requestRejection()` 移除 | 取 URL 改为 `webserver/entry-url` 事件（Token provider 贡献签名 URL）；路由声明 `auth: 'required'` |
+| 路由默认要求认证 | 本插件的路由本来就该受保护，现在由 WebServer 统一执行 |
+
+**令牌仍是每进程随机**，所以 DSH Go 的「仅连接」（手填令牌）与「托管启动」（读横幅）仍然依赖本插件
+转发当前实例的 URL/令牌。插件不会启动 `dsh web`，只附着到已在运行的实例（桌面 App 或 systemd）。
+
+**有意偏离**：官方把 login URL 描述为 "never persist or log it"，而本插件的 `token.env` 正是为了
+DSH Go 而持久化它。该文件 0600、仅本机、带 PID，且读取方会在连接前校验实例；这是接入第三方客户端
+必须付出的代价，已在此记录。
+
 ## 两条接入路径
 
 1. **浏览器**：设置页「WEB远程」给出 URL（含令牌）与二维码；桌面端用 dsh-remote 的隧道把

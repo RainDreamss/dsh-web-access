@@ -194,6 +194,16 @@ cat ~/.dsh/dsh-web-access/token.env
 systemctl --user restart dsh-web
 ```
 
+## 与 dsh 0.3.0 的关系
+
+- dsh 0.3.0 把**登录态**持久化了：签名密钥（`client-connection/browser-session`）、默认 30 天（可配
+  `authentication-token.cookieMaxAgeDays`）的签名 Cookie、以及登录台账。浏览器首次用 URL 里的令牌登录后，
+  **宿主重启不再掉线**。
+- **令牌本身仍是每进程随机**（`?token=`，重启必换）。所以「仅连接」手填令牌、以及 DSH Go 托管启动读横幅
+  这两条路，仍然需要本插件把**当前实例**的 URL/令牌交出来。
+- 0.3.0 移除了 `connection.authenticatedUrl()` 与 `connection.requestRejection()`：本插件改为从
+  `webserver/entry-url` 事件取签名 URL，并声明路由 `auth: 'required'`（0.3.0 的默认值，显式写出防止默认变化）。
+
 ## 安全
 
 - `token.env` 是完整凭据：能读它的人就能控制这台 dsh。保持 `0600`，不要进 git、不要外发。
@@ -204,6 +214,7 @@ systemctl --user restart dsh-web
 
 - 设置页依赖 `settings.section` slot；宿主不提供该 slot 时页面不会出现，仍可用 `token.env`。
 - 令牌随进程变化，卡片展示的是当前值；换实例后刷新页面或点卡片里的「刷新」。
-- 依赖 `webServer.getOrigin()` 与 `connection.authenticatedUrl()`，DSH 版本差异大时以实际 API 为准。
+- 依赖 dsh 0.3.0 的 `webserver/entry-url` 事件（Token provider 贡献签名 URL）与 `auth: 'required'` 路由默认值；
+  更老的 dsh 需要旧版插件（0.1.x）。
 - `dsh-web-url.mjs` 的活性判定要求横幅里的 host:port 从「启动命令所在的机器」可达；跨网络边界（例如
   转发到另一台机器）时它只能信状态文件，必要时用 `--no-probe`。

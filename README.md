@@ -35,6 +35,18 @@ dsh web: http://127.0.0.1:<port>/?token=<token>
 | 设置页「WEB远程」：每块内容带复制按钮与二维码 | **绑定 LAN / `0.0.0.0` / TLS 反代**：`dsh web` 只接受具体 IP 字面量，默认 `127.0.0.1` |
 | 路由由 WebServer 统一鉴权（显式 `auth: 'required'`） | **改变 dsh 的鉴权模型**：不新建身份、不绕过 Cookie/令牌 |
 
+## 设计原则与安全边界
+
+- **遵循官方原则**：不绑定 `0.0.0.0`（也不绑 `::`），不放大 `dsh web` 的暴露面；`dsh web` 仍按官方默认只监听 `127.0.0.1`。
+- **零服务、零端口**：插件不启动 web 服务器、不监听任何端口、不建隧道。它只往已有 `dsh web` 上挂一条
+  `GET /dsh-web-access` 路由（`auth: 'required'`，由 WebServer 统一鉴权），并用 0600 的状态文件交接令牌。
+- **传输仍走 SSH 隧道**：对外访问仍是 `dsh-remote` / `ssh -L` / Tailscale 等 SSH 通道，加密与身份校验由 SSH
+  完成，本插件不要求、也不提供任何额外网络入口。
+- **不主动外发**：令牌只写本机 `$DSH_HOME/dsh-web-access/token.env`（0600）与当前进程内的认证路由，
+  不上报、不写日志、不发网络请求；二维码在已登录的设置页浏览器内本地生成（内联库，无第三方服务）。
+- **凭据提醒**：`token.env` 与 URL / 令牌二维码都是完整凭据，截图或转发等于泄露；启动命令与 WSL 命令的
+  二维码不含令牌。
+
 ## 怎么把这个插件和 DSH 关联
 
 它就是一个 DSH **bundle**：`package.json` 的 `dsh.bundle.patch` 把插件行插入 profile，`dsh.client`

@@ -1,26 +1,87 @@
 # dsh-web-access
 
-把当前 `dsh web` 进程的**登录 URL 与启动令牌**发布出来，供两处使用：
+> 给 DSH 的**第三方接入**补一块：把当前 `dsh web` 进程的登录 URL 与启动令牌发布出来，
+> 并随包提供一条可被 DSH Go 反复执行的托管启动命令。
+>
+> 它是 `dsh-remote` / DSH Go 这套远程接入组合里的**「令牌同步 + 连接守护」**一环：
+> **dsh-remote** 负责常驻 SSH 隧道（浏览器访问），**DSH Go** 负责移动端接入，
+> **dsh-web-access** 只负责把当前令牌交给它们。整体方案见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
-1. **设置页「WEB远程」**（设置 → WEB远程）：URL、启动令牌、DSH Go 启动命令（本机 / WSL 两条）各占一块，每块带复制按钮与二维码；
-2. **状态文件** `$DSH_HOME/dsh-web-access/token.env`（0600）：供 `tools/dsh-web-url.mjs` 读取，
-   让 DSH Go 的「托管启动」在 `dsh web` 重启后仍能拿到**当前实例**的令牌。
+## 解决什么
 
-整体方案、组件分工与生命周期见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+`dsh web` 的启动令牌是**进程级**的：每次启动随机生成，重启即换。DSH Go 的两种模式都会卡住：
 
-令牌是进程级凭据，`dsh web` 每次启动都会换一个。本插件只发布“当前进程”的那一个；状态文件里带 PID，
-读取方必须先核对 PID，避免误用上一个实例的陈旧令牌。
+- **仅连接**：令牌写死在主机配置里，`dsh web` 一重启就 401；
+- **托管启动**：需要一条能反复输出“当前令牌”的启动命令——而 `dsh web` 自己的启动横幅只在
+  它启动时打印一次。
 
-## 它能解决什么
-
-DSH Go 的「仅连接」把启动令牌写死在主机配置里，`dsh web` 一重启就 401；「托管启动」又需要一个能反复
-输出当前令牌的启动命令。这个插件把令牌写成带 PID 的状态文件，脚本校验 PID 后按 `dsh` 原生横幅格式打印：
+本插件把令牌写成**带 PID 的状态文件**，并随包提供一个启动器：读取状态文件、校验 PID、按 `dsh` 原生
+横幅格式打印：
 
 ```
 dsh web: http://127.0.0.1:<port>/?token=<token>
 ```
 
-于是进程生命周期归 systemd，令牌转发归脚本，客户端每次重连都能拿到当前令牌。
+于是**进程生命周期归 `dsh web`（systemd / 桌面 App），令牌转发归启动器**，客户端每次重连都能拿到
+当前实例的令牌。
+
+## 插件边界：做什么 / 不做什么
+
+| 负责（做什么） | 不负责（别指望它） |
+|---|---|
+| 发布**当前实例**的登录 URL 与令牌：`GET /dsh-web-access`（JSON）+ `$DSH_HOME/dsh-web-access/token.env`（0600，带 PID） | **建 SSH 隧道 / 端口转发**：交给 `dsh-remote`、`ssh -L` 或 Tailscale |
+| 按端生成 DSH Go **启动命令**（本机 node / Electron-as-node / WSL 两条变体） | **启动或守护 `dsh web` 进程**：归 systemd / 桌面 App；仅在 Linux 上状态文件迟迟不出现时尝试一次 `systemctl --user start` |
+| 随包提供**只读启动器**：HTTP 探针验活 → 打印横幅 → 看门狗（令牌换代 / SSH 断开即退） | **修改登录态 / Cookie 策略**：0.3.0 起由 dsh 自己把签名密钥与 Cookie 持久化 |
+| 设置页「WEB远程」：每块内容带复制按钮与二维码 | **绑定 LAN / `0.0.0.0` / TLS 反代**：`dsh web` 只接受具体 IP 字面量，默认 `127.0.0.1` |
+| 路由由 WebServer 统一鉴权（显式 `auth: 'required'`） | **改变 dsh 的鉴权模型**：不新建身份、不绕过 Cookie/令牌 |
+
+## 怎么把这个插件和 DSH 关联
+
+它就是一个 DSH **bundle**：`package.json` 的 `dsh.bundle.patch` 把插件行插入 profile，`dsh.client`
+声明浏览器半。关联分两步：
+
+### 1. 装进 profile
+
+```sh
+# CLI（web 是 profile 名；桌面端用 desktop，按你的 profile 改）
+dsh plugin --profile web add /path/to/dsh-web-access     # 目录：link 形式，适合开发
+dsh plugin --profile web add ./dsh-web-access-0.2.0.tgz  # tarball：实体副本，适合部署
+```
+
+桌面端也可以在 **插件 → 添加插件** 里选中本目录或 tarball。安装后 profile 的 `package.json` 会同时出现：
+
+```jsonc
+{
+  "dependencies": { "dsh-web-access": "..." },
+  "dsh": { "profile": { "bundles": [ "...", "dsh-web-access" ] } }
+}
+```
+
+然后重启宿主（或关→开插件行）使新的 Host/Client 代码生效。
+
+### 2. 运行时它挂在哪里（三个面）
+
+| 面 | 文件 | 与 DSH 的接口 |
+|---|---|---|
+| **Host 半** | `index.js`（`inject: ['webServer']`） | 监听 `webserver/entry-url` 拿 Token provider 贡献的签名 URL；写 `token.env`；注册 `GET /dsh-web-access`（`auth: 'required'`） |
+| **Client 半** | `client.js`（`dsh.client`） | 注册 `settings.section`（id `web-access`，order 60）+ 图标 → 设置里的「WEB远程」页 |
+| **启动器** | `tools/dsh-web-url.mjs` | 不是插件行；由 DSH Go 通过 SSH 执行，读 `token.env` 后按横幅契约输出 |
+
+### 3. 和生态里另外两件的关系
+
+| 组件 | 负责 | 与本插件的关系 |
+|---|---|---|
+| **dsh-remote**（桌面端 DSH 插件） | 常驻 SSH 隧道 / 远程工作区 | 用本插件给出的 URL 在浏览器打开；不碰令牌 |
+| **DSH Go**（手机客户端） | 主机配置、托管启动、读横幅、建隧道 | 执行本插件生成的启动命令；不碰令牌文件 |
+| **dsh-web-access**（本插件） | 令牌同步 + 连接守护 | 只做上面两件不负责的事 |
+
+### 4. 怎么确认关联成功
+
+- 设置左侧出现 **WEB远程**（来自 Client 半）；
+- `$DSH_HOME/dsh-web-access/token.env` 存在且 PID 是当前 `dsh web` 进程；
+- 用页面上的启动命令跑 `--once` / `--check` 有输出且全过。
+
+版本要求：dsh **0.3.0**（`engines.dsh: ^0.3.0-rc.1`）。更老的 dsh 用 0.1.x 版本（接口不同）。
 
 ## 推荐怎么从外面访问
 
@@ -48,6 +109,7 @@ client.js                Client 半：设置 → WEB远程 页（内联二维码
 vendor/qrcode.js         二维码生成库（qrcode-generator 1.4.4, MIT）
 tools/dsh-web-url.mjs    DSH Go 托管启动器（唯一实现，纯 Node，随插件分发）
 tools/test-launcher.sh   启动器行为测试
+tools/test-host-plugin.mjs  Host 半稳健性测试（坏 logger / 无 URL 也不带崩宿主）
 systemd/dsh-web.service  systemd 用户单元模板
 docs/DETAIL.md           插件详情页文案
 docs/ARCHITECTURE.md     方案与架构（与 dsh-remote / DSH Go 的配合）
@@ -180,6 +242,12 @@ LIVE_STATE=/path/to/token.env tools/test-launcher.sh   # 需要 node
 14 条断言：横幅、`--json`、`--check`、追加参数、旧令牌(3)、缺文件(2)、未知参数(1)、`--interval 0`(1)、
 `--version`、`--help`、`/mnt` 发现、`--state` 优先、`--dsh-home`、看门狗换实例退出 0。
 
+Host 半的稳健性单独测（13 条：坏 logger、无 URL provider、origin 未绑定、路由失败都不能把宿主带崩）：
+
+```sh
+node tools/test-host-plugin.mjs
+```
+
 ## 手动验证
 
 ```sh
@@ -203,6 +271,9 @@ systemctl --user restart dsh-web
   这两条路，仍然需要本插件把**当前实例**的 URL/令牌交出来。
 - 0.3.0 移除了 `connection.authenticatedUrl()` 与 `connection.requestRejection()`：本插件改为从
   `webserver/entry-url` 事件取签名 URL，并声明路由 `auth: 'required'`（0.3.0 的默认值，显式写出防止默认变化）。
+- 0.3.0 新增了官方的 **「远程连接」设置页**（`remoteConnection.loginUrl()` + 一次性登录二维码）。它服务的是
+  **浏览器首次登录**；令牌仍在重启后失效、二维码是一次性的，DSH Go 的「仅连接 / 托管启动」用不上，
+  所以本插件的 `token.env` 与启动命令仍然必要。
 
 ## 安全
 

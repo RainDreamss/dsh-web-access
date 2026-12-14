@@ -132,10 +132,14 @@ docs/ARCHITECTURE.md     方案与架构（与 dsh-remote / DSH Go 的配合）
 插件按 DSH 默认位置安装（profile 的 `node_modules`）：
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-web-access
+dsh plugin --profile web add /path/to/dsh-web-access          # 本地目录（开发）
+dsh plugin --profile web add github:RainDreamss/dsh-web-access # 直接从 GitHub（市场条目同款命令）
 ```
 
 桌面端也可以在 **插件 → 添加插件** 里选中本目录。装完重启宿主（或关→开插件行）。
+
+> ⚠️ **注意 npm 上的同名包不是本插件**：npm 的 `dsh-web-access` 是另一个项目（web search/fetch）。
+> 不要执行 `dsh plugin add dsh-web-access`；本插件目前以 GitHub 源 / 本地目录 / tarball 分发。
 
 ## 状态文件
 

@@ -7,6 +7,13 @@
 > **dsh-remote** 负责常驻 SSH 隧道（浏览器访问），**DSH Go** 负责移动端接入，
 > **dsh-web-access** 只负责把当前令牌交给它们。整体方案见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
+![dsh-web-access 架构图：插件发布当前登录 URL 与令牌；DSH Go 通过只读启动器读取横幅，浏览器经 SSH 隧道打开 URL](docs/architecture.svg)
+
+> **一眼看懂**：插件挂在 `dsh web` 宿主里，把**当前实例**的登录 URL 和令牌写进 `token.env`、展示在「设置 → WEB远程」。
+> DSH Go 在 SSH 上执行启动命令 → 只读启动器读 `token.env` → HTTP 探针验活 → 输出 `dsh web: <url>` 横幅 →
+> DSH Go 拿当前令牌建隧道登录；浏览器经 SSH 隧道（`dsh-remote` / `ssh -L`）打开同一条 URL。
+> `dsh web` 重启换了令牌后，启动器自动退出，DSH Go 重连时重跑命令即可。
+
 ## 解决什么
 
 `dsh web` 的启动令牌是**进程级**的：每次启动随机生成，重启即换。DSH Go 的两种模式都会卡住：
